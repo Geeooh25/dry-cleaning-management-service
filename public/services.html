@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Services - Dry Cleaning System</title>
+   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+     <!-- Mobile Menu Toggle Button -->
+    <button class="menu-toggle" onclick="toggleSidebar()"> <i class="fas fa-bars"></i></button>
+    <div class="app-container">
+          <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>
+                <i class="fas fa-tshirt"></i>
+                Dry Clean Pro
+            </h2>
+        </div>
+        <ul class="sidebar-nav">
+            <li><a href="dashboard.html" ><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
+            <li><a href="order-detail.html"><i class="fas fa-clipboard-list"></i> Orders</a></li>
+            <li><a href="order-new.html"><i class="fas fa-plus-circle"></i> New Order</a></li>
+            <li><a href="customers.html"><i class="fas fa-users"></i> Customers</a></li>
+            <li><a href="services.html" class="active"><i class="fas fa-cogs"></i> Services</a></li>
+            <li><a href="reports.html"><i class="fas fa-chart-line"></i> Reports</a></li>
+        </ul>
+        <div class="sidebar-footer">
+    <div class="sidebar-user">
+        <i class="fas fa-user-circle"></i>
+        <span id="sidebarUsername"></span>
+    </div>
+    <a href="#" class="sidebar-logout" onclick="logout()">
+        <i class="fas fa-sign-out-alt"></i>
+        Logout
+    </a>
+</div>
+
+    </div>
+        
+        <div class="main-content">
+            <div class="top-bar">
+                <h1>Service Catalog</h1>
+                <div class="user-info">
+                    <span id="username"></span>
+                    <a href="#" class="logout-btn" onclick="logout()">Logout</a>
+                </div>
+            </div>
+            
+            <div class="action-buttons">
+                <button class="btn-primary" onclick="showAddServiceModal()">+ Add New Service</button>
+                <select id="categoryFilter" onchange="loadServices()">
+                    <option value="">All Categories</option>
+                    <option value="clothing">Clothing</option>
+                    <option value="household">Household</option>
+                    <option value="renting">Renting</option>
+                    <option value="alterations">Alterations</option>
+                </select>
+            </div>
+            
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr><th>Name</th><th>Category</th><th>Price</th><th>Status</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody id="servicesList">
+                        <tr><td colspan="5">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Add/Edit Modal -->
+    <div id="serviceModal" class="modal">
+        <div class="modal-content">
+            <h2 id="modalTitle">Add Service</h2>
+            <div class="form-group">
+                <label>Service Name</label>
+                <input type="text" id="serviceName">
+            </div>
+            <div class="form-group">
+                <label>Category</label>
+                <select id="serviceCategory">
+                    <option value="clothing">Clothing</option>
+                    <option value="household">Household</option>
+                    <option value="renting">Renting</option>
+                    <option value="alterations">Alterations</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Price ($)</label>
+                <input type="number" id="servicePrice" step="0.01">
+            </div>
+            <div class="form-group" id="statusGroup" style="display: none;">
+                <label>Status</label>
+                <select id="serviceStatus">
+                    <option value="1">Active</option>
+                    <option value="0">Inactive</option>
+                </select>
+            </div>
+            <div style="display: flex; gap: 10px; margin-top: 20px;">
+                <button class="btn-primary" onclick="saveService()">Save</button>
+                <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        
+        function toggleSidebar() {
+            const sidebar = document.querySelector('.sidebar');
+            sidebar.classList.toggle('open');
+        }
+        
+        // Close sidebar when clicking outside on mobile
+        document.addEventListener('click', function(event) {
+            const sidebar = document.querySelector('.sidebar');
+            const menuToggle = document.querySelector('.menu-toggle');
+            
+            if (window.innerWidth <= 768) {
+                if (!sidebar.contains(event.target) && !menuToggle.contains(event.target)) {
+                    sidebar.classList.remove('open');
+                }
+            }
+        });
+        
+        // Close sidebar when a link is clicked (mobile)
+        document.querySelectorAll('.sidebar-nav a').forEach(link => {
+            link.addEventListener('click', () => {
+                if (window.innerWidth <= 768) {
+                    document.querySelector('.sidebar').classList.remove('open');
+                }
+            });
+        });
+        let token = localStorage.getItem('token');
+        let editingServiceId = null;
+        
+        if (!token) {
+            window.location.href = 'index.html';
+        }
+        
+        document.getElementById('username').textContent = localStorage.getItem('username');
+document.getElementById('sidebarUsername').textContent = localStorage.getItem('username');
+        
+        // show toast notification
+function showToast(message, type = 'info') {
+    // Create container 
+    let container = document.querySelector('.toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.className = 'toast-container';
+        document.body.appendChild(container);
+    }
+    
+    // Create toast element
+    const toast = document.createElement('div');
+    toast.className = `toast ${type.toLowerCase()}`;
+    toast.textContent = message;
+    
+    container.appendChild(toast);
+    
+    // Remove after 3 seconds
+    setTimeout(() => {
+        toast.classList.add('fade-out');
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+    
+    // Remove on click
+    toast.onclick = () => {
+        toast.classList.add('fade-out');
+        setTimeout(() => toast.remove(), 300);
+    };
+}
+        async function fetchWithAuth(url, options = {}) {
+            options.headers = {
+                ...options.headers,
+                'Authorization': `Bearer ${token}`
+            };
+            const response = await fetch(url, options);
+            if (response.status === 401 || response.status === 403) {
+                localStorage.removeItem('token');
+                window.location.href = 'index.html';
+            }
+            return response;
+        }
+        
+        async function loadServices() {
+            const category = document.getElementById('categoryFilter').value;
+            let url = '/api/services';
+            if (category) {
+                url += `?category=${category}`;
+            }
+            
+            const res = await fetchWithAuth(url);
+            const services = await res.json();
+            
+            const tbody = document.getElementById('servicesList');
+            tbody.innerHTML = services.map(service => `
+                <tr>
+                    <td>${service.name}</td>
+                    <td>${service.category}</td>
+                    <td>$${service.price}</td>
+                    <td><span class="status-badge ${service.is_active ? 'status-processing' : 'status-completed'}">${service.is_active ? 'Active' : 'Inactive'}</span></td>
+                    <td>
+                        <button onclick="editService(${service.id}, '${service.name}', '${service.category}', ${service.price}, ${service.is_active})" style="margin-right: 5px;">✏️ Edit</button>
+                        <button onclick="toggleServiceStatus(${service.id}, ${service.is_active})" class="${service.is_active ? 'btn-danger' : 'btn-secondary'}" style="padding: 5px 10px;">${service.is_active ? 'Deactivate' : 'Activate'}</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+        
+        function showAddServiceModal() {
+            editingServiceId = null;
+            document.getElementById('modalTitle').textContent = 'Add New Service';
+            document.getElementById('serviceName').value = '';
+            document.getElementById('serviceCategory').value = 'clothing';
+            document.getElementById('servicePrice').value = '';
+            document.getElementById('statusGroup').style.display = 'none';
+            document.getElementById('serviceModal').style.display = 'flex';
+        }
+        
+        function editService(id, name, category, price, isActive) {
+            editingServiceId = id;
+            document.getElementById('modalTitle').textContent = 'Edit Service';
+            document.getElementById('serviceName').value = name;
+            document.getElementById('serviceCategory').value = category;
+            document.getElementById('servicePrice').value = price;
+            document.getElementById('serviceStatus').value = isActive ? '1' : '0';
+            document.getElementById('statusGroup').style.display = 'block';
+            document.getElementById('serviceModal').style.display = 'flex';
+        }
+        
+        async function saveService() {
+            const name = document.getElementById('serviceName').value;
+            const category = document.getElementById('serviceCategory').value;
+            const price = parseFloat(document.getElementById('servicePrice').value);
+            
+            if (!name || isNaN(price)) {
+                showToast('Please fill all fields', 'Error');
+                return;
+            }
+            
+            let url = '/api/services';
+            let method = 'POST';
+            let body = { name, category, price };
+            
+            if (editingServiceId) {
+                url += `/${editingServiceId}`;
+                method = 'PUT';
+                body.is_active = parseInt(document.getElementById('serviceStatus').value);
+            }
+            
+            const res = await fetchWithAuth(url, {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            
+            if (res.ok) {
+                closeModal();
+                loadServices();
+                showToast(editingServiceId ? 'Service updated' : 'Service added');
+            } else {
+                const error = await res.json();
+                showToast('Error: ' + error.error);
+            }
+        }
+        
+        async function toggleServiceStatus(id, currentActive) {
+            const newStatus = currentActive ? 0 : 1;
+            const res = await fetchWithAuth(`/api/services/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ is_active: newStatus })
+            });
+            
+            if (res.ok) {
+                loadServices();
+            } else {
+                showToast('Error updating status', 'Error');
+            }
+        }
+        
+        function closeModal() {
+            document.getElementById('serviceModal').style.display = 'none';
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            window.location.href = 'index.html';
+        }
+        
+        loadServices();
+    </script>
+</body>
+</html>

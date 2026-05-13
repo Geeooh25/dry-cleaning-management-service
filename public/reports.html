@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports - Dry Cleaning System</title>
+    <!-- Font Awesome 6 (Free) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Mobile Menu Toggle Button -->
+    <button class="menu-toggle" onclick="toggleSidebar()"> <i class="fas fa-bars"></i></button>
+    <div class="app-container">
+        <!-- Sidebar - fixed duplicate div issue -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>
+                    <i class="fas fa-tshirt"></i>
+                    Dry Clean Pro
+                </h2>
+            </div>
+            <ul class="sidebar-nav">
+                <li><a href="dashboard.html"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
+                <li><a href="order-detail.html"><i class="fas fa-clipboard-list"></i> Orders</a></li>
+                <li><a href="order-new.html"><i class="fas fa-plus-circle"></i> New Order</a></li>
+                <li><a href="customers.html"><i class="fas fa-users"></i> Customers</a></li>
+                <li><a href="services.html"><i class="fas fa-cogs"></i> Services</a></li>
+                <li><a href="reports.html" class="active"><i class="fas fa-chart-line"></i> Reports</a></li>
+            </ul>
+            <div class="sidebar-footer">
+    <div class="sidebar-user">
+        <i class="fas fa-user-circle"></i>
+        <span id="sidebarUsername"></span>
+    </div>
+    <a href="#" class="sidebar-logout" onclick="logout()">
+        <i class="fas fa-sign-out-alt"></i>
+        Logout
+    </a>
+</div>
+
+        </div>
+        
+        <div class="main-content">
+            <div class="top-bar">
+                <h1>Reports & Analytics</h1>
+                <div class="user-info">
+                    <span id="username"></span>
+                    <a href="#" class="logout-btn" onclick="logout()">Logout</a>
+                </div>
+            </div>
+            
+            <div class="form-card">
+                <h2>Daily Report</h2>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Select Date</label>
+                        <input type="date" id="reportDate">
+                        <button class="btn-primary" onclick="loadDailyReport()" style="margin-top: 10px;">Generate Report</button>
+                    </div>
+                </div>
+                
+                <div id="dailyReportContent">
+                    <div style="text-align: center; padding: 20px;">Select a date to view report</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Toggle sidebar for mobile
+        function toggleSidebar() {
+            const sidebar = document.querySelector('.sidebar');
+            sidebar.classList.toggle('open');
+        }
+        
+        // Close sidebar when clicking outside on mobile
+        document.addEventListener('click', function(event) {
+            const sidebar = document.querySelector('.sidebar');
+            const menuToggle = document.querySelector('.menu-toggle');
+            
+            if (window.innerWidth <= 768) {
+                if (sidebar && menuToggle && !sidebar.contains(event.target) && !menuToggle.contains(event.target)) {
+                    sidebar.classList.remove('open');
+                }
+            }
+        });
+        
+        // Close sidebar when a link is clicked (mobile)
+        const navLinks = document.querySelectorAll('.sidebar-nav a');
+        navLinks.forEach(link => {
+            link.addEventListener('click', () => {
+                if (window.innerWidth <= 768) {
+                    const sidebar = document.querySelector('.sidebar');
+                    if (sidebar) sidebar.classList.remove('open');
+                }
+            });
+        });
+        
+        let token = localStorage.getItem('token');
+        
+        if (!token) {
+            window.location.href = 'index.html';
+        }
+        
+        const usernameSpan = document.getElementById('username');
+        if (usernameSpan) {
+            usernameSpan.textContent = localStorage.getItem('username') || 'User';
+            document.getElementById('sidebarUsername').textContent = localStorage.getItem('username') || 'User';
+        }
+        
+        // Set today's date as default value for date input
+        const today = new Date();
+        const yyyy = today.getFullYear();
+        const mm = String(today.getMonth() + 1).padStart(2, '0');
+        const dd = String(today.getDate()).padStart(2, '0');
+        const dateInput = document.getElementById('reportDate');
+        if (dateInput) {
+            dateInput.value = `${yyyy}-${mm}-${dd}`;
+        }
+        
+        async function fetchWithAuth(url, options = {}) {
+            options.headers = {
+                ...options.headers,
+                'Authorization': `Bearer ${token}`
+            };
+            const response = await fetch(url, options);
+            if (response.status === 401 || response.status === 403) {
+                localStorage.removeItem('token');
+                window.location.href = 'index.html';
+            }
+            return response;
+        }
+        
+        async function loadDailyReport() {
+            const date = document.getElementById('reportDate').value;
+            if (!date) return;
+            
+            const contentDiv = document.getElementById('dailyReportContent');
+            if (!contentDiv) return;
+            
+            // Show loading state
+            contentDiv.innerHTML = `
+                <div style="text-align: center; padding: 20px;">
+                    <i class="fas fa-spinner fa-spin"></i> Loading report...
+                </div>
+            `;
+            
+            try {
+                const res = await fetchWithAuth(`/api/reports/daily?date=${date}`);
+                
+                // Check if response is ok before parsing JSON
+                if (!res.ok) {
+                    const errorText = await res.text();
+                    console.error('API Error:', errorText);
+                    contentDiv.innerHTML = `
+                        <div style="text-align: center; padding: 20px; color: #d9534f;">
+                            <i class="fas fa-exclamation-triangle"></i> Error loading report. Please try again.
+                        </div>
+                    `;
+                    return;
+                }
+                
+                const data = await res.json();
+                
+                // Handle case where data or summary is missing
+                if (!data || !data.summary) {
+                    contentDiv.innerHTML = `
+                        <div style="text-align: center; padding: 20px;">No data available for this date</div>
+                    `;
+                    return;
+                }
+                
+                const html = `
+                    <div class="stats-grid" style="margin-top: 20px;">
+                        <div class="stat-card">
+                            <h3>Total Orders</h3>
+                            <div class="value">${data.summary.order_count !== undefined ? data.summary.order_count : 0}</div>
+                        </div>
+                        <div class="stat-card">
+                            <h3>Total Revenue</h3>
+                            <div class="value">$${data.summary.total_revenue !== undefined ? data.summary.total_revenue : 0}</div>
+                        </div>
+                        <div class="stat-card">
+                            <h3>Paid Revenue</h3>
+                            <div class="value">$${data.summary.paid_revenue !== undefined ? data.summary.paid_revenue : 0}</div>
+                        </div>
+                        <div class="stat-card">
+                            <h3>Ready for Pickup</h3>
+                            <div class="value">${data.summary.ready_count !== undefined ? data.summary.ready_count : 0}</div>
+                        </div>
+                    </div>
+                    
+                    <h3>Orders on ${data.date || date}</h3>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr><th>Order #</th><th>Customer</th><th>Total</th><th>Status</th><th>Payment</th></tr>
+                            </thead>
+                            <tbody>
+                                ${data.orders && data.orders.length > 0 ? data.orders.map(order => `
+                                    <tr>
+                                        <td>${order.order_number || 'N/A'}</td>
+                                        <td>${order.name || order.customer_name || 'N/A'}</td>
+                                        <td>$${order.total !== undefined ? order.total : 0}</td>
+                                        <td><span class="status-badge status-${order.status}">${order.status || 'N/A'}</span></td>
+                                        <td><span class="status-badge payment-${order.payment_status}">${order.payment_status || 'N/A'}</span></td>
+                                    </tr>
+                                `).join('') : '<tr><td colspan="5">No orders for this date</td></tr>'}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+                
+                contentDiv.innerHTML = html;
+            } catch (error) {
+                console.error('Fetch error:', error);
+                contentDiv.innerHTML = `
+                    <div style="text-align: center; padding: 20px; color: #d9534f;">
+                        <i class="fas fa-exclamation-triangle"></i> Network error. Please check your connection.
+                    </div>
+                `;
+            }
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            window.location.href = 'index.html';
+        }
+        
+        // Load today's report on page load
+        loadDailyReport();
+    </script>
+</body>
+</html>

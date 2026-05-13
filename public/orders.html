@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>All Orders - Dry Cleaning System</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <button class="menu-toggle" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
+    
+    <div class="app-container">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2><i class="fas fa-tshirt"></i> Dry Clean Pro</h2>
+            </div>
+            <ul class="sidebar-nav">
+                <li><a href="dashboard.html"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
+                <li><a href="orders.html" class="active"><i class="fas fa-clipboard-list"></i> Orders</a></li>
+                <li><a href="order-new.html"><i class="fas fa-plus-circle"></i> New Order</a></li>
+                <li><a href="customers.html"><i class="fas fa-users"></i> Customers</a></li>
+                <li><a href="services.html"><i class="fas fa-cogs"></i> Services</a></li>
+                <li><a href="reports.html"><i class="fas fa-chart-line"></i> Reports</a></li>
+            </ul>
+            <div class="sidebar-footer">
+                <div class="sidebar-user">
+                    <i class="fas fa-user-circle"></i>
+                    <span id="sidebarUsername"></span>
+                </div>
+                <a href="#" class="sidebar-logout" onclick="logout()">
+                    <i class="fas fa-sign-out-alt"></i> Logout
+                </a>
+            </div>
+        </div>
+        
+        <div class="main-content">
+            <div class="top-bar">
+                <h1>All Orders</h1>
+                <div class="user-info">
+                    <span id="username"></span>
+                    <a href="#" class="logout-btn" onclick="logout()">Logout</a>
+                </div>
+            </div>
+            
+            <div class="action-buttons">
+                <button class="btn-primary" onclick="window.location.href='order-new.html'">
+                    + New Order
+                </button>
+                <select id="statusFilter" onchange="loadOrders()">
+                    <option value="">All Status</option>
+                    <option value="pending">Pending</option>
+                    <option value="processing">Processing</option>
+                    <option value="ready">Ready</option>
+                    <option value="completed">Completed</option>
+                </select>
+                <input type="text" id="searchInput" placeholder="Search by order # or customer..." onkeyup="searchOrders()">
+            </div>
+            
+            <div class="table-container">
+                <div id="ordersContent">
+                    <div style="text-align: center; padding: 50px;">Loading...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let token = localStorage.getItem('token');
+        
+        if (!token) {
+            window.location.href = 'index.html';
+        }
+        
+        document.getElementById('username').textContent = localStorage.getItem('username');
+        document.getElementById('sidebarUsername').textContent = localStorage.getItem('username');
+        
+        function toggleSidebar() {
+            document.querySelector('.sidebar').classList.toggle('open');
+        }
+        
+        function showToast(message, type = 'info') {
+            let container = document.querySelector('.toast-container');
+            if (!container) {
+                container = document.createElement('div');
+                container.className = 'toast-container';
+                document.body.appendChild(container);
+            }
+            const toast = document.createElement('div');
+            toast.className = `toast ${type.toLowerCase()}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.add('fade-out');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+            toast.onclick = () => {
+                toast.classList.add('fade-out');
+                setTimeout(() => toast.remove(), 300);
+            };
+        }
+        
+        async function fetchWithAuth(url, options = {}) {
+            options.headers = {
+                ...options.headers,
+                'Authorization': `Bearer ${token}`
+            };
+            const response = await fetch(url, options);
+            if (response.status === 401 || response.status === 403) {
+                localStorage.removeItem('token');
+                window.location.href = 'index.html';
+            }
+            return response;
+        }
+        
+        async function loadOrders() {
+            const status = document.getElementById('statusFilter').value;
+            const search = document.getElementById('searchInput').value;
+            let url = '/api/orders';
+            let params = [];
+            if (status) params.push(`status=${status}`);
+            if (search) params.push(`search=${encodeURIComponent(search)}`);
+            if (params.length) url += '?' + params.join('&');
+            
+            const res = await fetchWithAuth(url);
+            const orders = await res.json();
+            
+            if (orders.length === 0) {
+                document.getElementById('ordersContent').innerHTML = `
+                    <div style="text-align: center; padding: 50px;">
+                        <i class="fas fa-box-open" style="font-size: 48px; color: #999;"></i>
+                        <p>No orders found</p>
+                        <button class="btn-primary" onclick="window.location.href='order-new.html'">Create New Order</button>
+                    </div>
+                `;
+                return;
+            }
+            
+            const html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Order #</th>
+                            <th>Customer</th>
+                            <th>Date</th>
+                            <th>Items</th>
+                            <th>Total</th>
+                            <th>Status</th>
+                            <th>Payment</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${orders.map(order => `
+                            <tr>
+                                <td><strong>${order.order_number}</strong></td>
+                                <td>${order.customer_name}<br><small>${order.customer_phone}</small></td>
+                                <td>${new Date(order.order_date).toLocaleDateString()}</td>
+                                <td>${order.item_count || 0} items</td>
+                                <td><strong>$${order.total.toFixed(2)}</strong></td>
+                                <td><span class="status-badge status-${order.status}">${order.status}</span></td>
+                                <td><span class="status-badge ${order.payment_status === 'paid' ? 'status-completed' : 'status-pending'}">${order.payment_status}</span></td>
+                                <td>
+                                    <a href="order-detail.html?id=${order.id}" class="btn-primary" style="padding: 5px 10px; font-size: 12px;">View</a>
+                                    <button onclick="window.location.href='order-detail.html?customer=${order.customer_id}'" class="btn-secondary" style="padding: 5px 10px; font-size: 12px; margin-top: 5px;">Customer Orders</button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+            
+            document.getElementById('ordersContent').innerHTML = html;
+        }
+        
+        function searchOrders() {
+            loadOrders();
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            window.location.href = 'index.html';
+        }
+        
+        loadOrders();
+    </script>
+</body>
+</html>

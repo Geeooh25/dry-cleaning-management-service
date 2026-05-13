@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customers - Dry Cleaning System</title>
+    <!-- Font Awesome 6 (Free) -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+     <!-- Mobile Menu Toggle Button -->
+    <button class="menu-toggle" onclick="toggleSidebar()"> <i class="fas fa-bars"></i></button>
+    <div class="app-container">
+        <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>
+                <i class="fas fa-tshirt"></i>
+                Dry Clean Pro
+            </h2>
+        </div>
+        <ul class="sidebar-nav">
+            <li><a href="dashboard.html" ><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
+            <li><a href="order-detail.html"><i class="fas fa-clipboard-list"></i> Orders</a></li>
+            <li><a href="order-new.html"><i class="fas fa-plus-circle"></i> New Order</a></li>
+            <li><a href="customers.html" class="active"><i class="fas fa-users"></i> Customers</a></li>
+            <li><a href="services.html"><i class="fas fa-cogs"></i> Services</a></li>
+            <li><a href="reports.html"><i class="fas fa-chart-line"></i> Reports</a></li>
+        </ul>
+        <div class="sidebar-footer">
+    <div class="sidebar-user">
+        <i class="fas fa-user-circle"></i>
+        <span id="sidebarUsername"></span>
+    </div>
+    <a href="#" class="sidebar-logout" onclick="logout()">
+        <i class="fas fa-sign-out-alt"></i>
+        Logout
+    </a>
+</div>
+
+    </div>
+        
+        <div class="main-content">
+            <div class="top-bar">
+                <h1>Customer Management</h1>
+                <div class="user-info">
+                    <span id="username"></span>
+                    <a href="#" class="logout-btn" onclick="logout()">Logout</a>
+                </div>
+            </div>
+            
+            <div class="action-buttons">
+                <button class="btn-primary" onclick="showAddCustomerModal()">+ Add New Customer</button>
+                <input type="text" id="searchInput" placeholder="Search by name or phone..." style="padding: 8px; width: 250px;">
+                <button class="btn-secondary" onclick="searchCustomers()">Search</button>
+            </div>
+            
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr><th>Name</th><th>Phone</th><th>Email</th><th>Orders</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody id="customersList">
+                        <tr><td colspan="5">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Add/Edit Customer Modal -->
+    <div id="customerModal" class="modal">
+        <div class="modal-content">
+            <h2 id="modalTitle">Add Customer</h2>
+            <div class="form-group">
+                <label>Name *</label>
+                <input type="text" id="custName">
+            </div>
+            <div class="form-group">
+                <label>Phone *</label>
+                <input type="text" id="custPhone">
+            </div>
+            <div class="form-group">
+                <label>Email</label>
+                <input type="email" id="custEmail">
+            </div>
+            <div class="form-group">
+                <label>Address</label>
+                <input type="text" id="custAddress">
+            </div>
+            <div class="form-group">
+                <label>Notes</label>
+                <textarea id="custNotes" rows="2"></textarea>
+            </div>
+            <div style="display: flex; gap: 10px; margin-top: 20px;">
+                <button class="btn-primary" onclick="saveCustomer()">Save</button>
+                <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+          // Add this function to every page
+        function toggleSidebar() {
+            const sidebar = document.querySelector('.sidebar');
+            sidebar.classList.toggle('open');
+        }
+        
+        // Close sidebar when clicking outside on mobile
+        document.addEventListener('click', function(event) {
+            const sidebar = document.querySelector('.sidebar');
+            const menuToggle = document.querySelector('.menu-toggle');
+            
+            if (window.innerWidth <= 768) {
+                if (!sidebar.contains(event.target) && !menuToggle.contains(event.target)) {
+                    sidebar.classList.remove('open');
+                }
+            }
+        });
+        
+        // Close sidebar when a link is clicked (mobile)
+        document.querySelectorAll('.sidebar-nav a').forEach(link => {
+            link.addEventListener('click', () => {
+                if (window.innerWidth <= 768) {
+                    document.querySelector('.sidebar').classList.remove('open');
+                }
+            });
+        });
+        let token = localStorage.getItem('token');
+        let editingCustomerId = null;
+        
+        if (!token) {
+            window.location.href = 'login.html';
+        }
+        
+        document.getElementById('username').textContent = localStorage.getItem('username');
+document.getElementById('sidebarUsername').textContent = localStorage.getItem('username');
+        
+       
+
+         // toast notification function
+function showToast(message, type = 'info') {
+    // Create container if it doesn't exist
+    let container = document.querySelector('.toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.className = 'toast-container';
+        document.body.appendChild(container);
+    }
+    
+    // Create toast element
+    const toast = document.createElement('div');
+    toast.className = `toast ${type.toLowerCase()}`;
+    toast.textContent = message;
+    
+    container.appendChild(toast);
+    
+    // Remove after 3 seconds
+    setTimeout(() => {
+        toast.classList.add('fade-out');
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+    
+    // Remove on click
+    toast.onclick = () => {
+        toast.classList.add('fade-out');
+        setTimeout(() => toast.remove(), 300);
+    };
+}
+        async function fetchWithAuth(url, options = {}) {
+            options.headers = {
+                ...options.headers,
+                'Authorization': `Bearer ${token}`
+            };
+            const response = await fetch(url, options);
+            if (response.status === 401 || response.status === 403) {
+                localStorage.removeItem('token');
+                window.location.href = 'login.html';
+            }
+            return response;
+        }
+        
+        async function loadCustomers() {
+            const res = await fetchWithAuth('/api/customers');
+            const customers = await res.json();
+            renderCustomers(customers);
+        }
+        
+        async function searchCustomers() {
+            const query = document.getElementById('searchInput').value;
+            const res = await fetchWithAuth(`/api/customers?q=${encodeURIComponent(query)}`);
+            const customers = await res.json();
+            renderCustomers(customers);
+        }
+        
+       function renderCustomers(customers) {
+    const tbody = document.getElementById('customersList');
+    if (customers.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6">No customers found</td></tr>';
+        return;
+    }
+    
+    tbody.innerHTML = customers.map(customer => `
+        <tr>
+            <td><strong>${escapeHtml(customer.name)}</strong></td>
+            <td>${escapeHtml(customer.phone)}</td>
+            <td>${escapeHtml(customer.email) || '-'}</td>
+            
+            <td><a href="order-detail.html?customer=${customer.id}">View Orders</a></td>
+            <td>
+                <button onclick="editCustomer(${customer.id}, '${escapeHtml(customer.name)}', '${escapeHtml(customer.phone)}', '${escapeHtml(customer.email || '')}', '${escapeHtml(customer.address || '')}', '${escapeHtml(customer.notes || '')}')" style="margin-right: 5px;">✏️ Edit</button>
+                <button onclick="newOrderForCustomer(${customer.id})" class="btn-primary" style="margin-right: 5px;">+ New Order</button>
+                <button onclick="exportCustomerData(${customer.id}, '${escapeHtml(customer.name)}')" class="btn-secondary">📥 Export</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+// Helper function to escape HTML special characters
+function escapeHtml(str) {
+    if (!str) return '';
+    return str.replace(/[&<>]/g, function(m) {
+        if (m === '&') return '&amp;';
+        if (m === '<') return '&lt;';
+        if (m === '>') return '&gt;';
+        return m;
+      }).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, function(c) {
+        return c;
+      });
+}
+
+async function exportCustomerData(customerId, customerName) {
+    try {
+        const res = await fetchWithAuth(`/api/customers/${customerId}/export`);
+        const data = await res.json();
+        
+        // Create download link for CSV
+        const blob = new Blob([data.csv], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${customerName.replace(/\s/g, '_')}_orders_${new Date().toISOString().slice(0,10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+        
+        showToast(`✅ Exported ${data.total_orders} orders for ${customerName}\nTotal spent: $${data.total_spent.toFixed(2)}`);
+    } catch (error) {
+        showToast('Error exporting data: ' + error.message);
+    }
+}
+        
+        function showAddCustomerModal() {
+            editingCustomerId = null;
+            document.getElementById('modalTitle').textContent = 'Add New Customer';
+            document.getElementById('custName').value = '';
+            document.getElementById('custPhone').value = '';
+            document.getElementById('custEmail').value = '';
+            document.getElementById('custAddress').value = '';
+            document.getElementById('custNotes').value = '';
+            document.getElementById('customerModal').style.display = 'flex';
+        }
+        
+        function editCustomer(id, name, phone, email, address, notes) {
+            editingCustomerId = id;
+            document.getElementById('modalTitle').textContent = 'Edit Customer';
+            document.getElementById('custName').value = name;
+            document.getElementById('custPhone').value = phone;
+            document.getElementById('custEmail').value = email;
+            document.getElementById('custAddress').value = address;
+            document.getElementById('custNotes').value = notes;
+            document.getElementById('customerModal').style.display = 'flex';
+        }
+        
+        async function saveCustomer() {
+            const name = document.getElementById('custName').value;
+            const phone = document.getElementById('custPhone').value;
+            
+            if (!name || !phone) {
+                showToast('Name and Phone are required');
+                return;
+            }
+            
+            const data = {
+                name,
+                phone,
+                email: document.getElementById('custEmail').value,
+                address: document.getElementById('custAddress').value,
+                notes: document.getElementById('custNotes').value
+            };
+            
+            let url = '/api/customers';
+            let method = 'POST';
+            
+            if (editingCustomerId) {
+                url += `/${editingCustomerId}`;
+                method = 'PUT';
+            }
+            
+            const res = await fetchWithAuth(url, {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            
+            if (res.ok) {
+                closeModal();
+                loadCustomers();
+                showToast(editingCustomerId ? 'Customer updated' : 'Customer added');
+            } else {
+                const error = await res.json();
+                showToast('Error: ' + error.error);
+            }
+        }
+        
+        function newOrderForCustomer(customerId) {
+            window.location.href = `order-new.html?customer=${customerId}`;
+        }
+        
+        function closeModal() {
+            document.getElementById('customerModal').style.display = 'none';
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            window.location.href = 'login.html';
+        }
+        
+        // Allow Enter key to search
+        document.getElementById('searchInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') searchCustomers();
+        });
+        
+        loadCustomers();
+    </script>
+</body>
+</html>

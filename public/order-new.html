@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>New Order - Dry Cleaning System</title>
+    <!-- Font Awesome 6 (Free) -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+     <!-- Mobile Menu Toggle Button -->
+    <button class="menu-toggle" onclick="toggleSidebar()"> <i class="fas fa-bars"></i></button>
+    <div class="app-container">
+        <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>
+                <i class="fas fa-tshirt"></i>
+                Dry Clean Pro
+            </h2>
+        </div>
+        <ul class="sidebar-nav">
+            <li><a href="dashboard.html" ><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
+            <li><a href="order-detail.html"><i class="fas fa-clipboard-list"></i> Orders</a></li>
+            <li><a href="order-new.html" class="active"><i class="fas fa-plus-circle"></i> New Order</a></li>
+            <li><a href="customers.html"><i class="fas fa-users"></i> Customers</a></li>
+            <li><a href="services.html"><i class="fas fa-cogs"></i> Services</a></li>
+            <li><a href="reports.html"><i class="fas fa-chart-line"></i> Reports</a></li>
+        </ul>
+        <div class="sidebar-footer">
+    <div class="sidebar-user">
+        <i class="fas fa-user-circle"></i>
+        <span id="sidebarUsername"></span>
+    </div>
+    <a href="#" class="sidebar-logout" onclick="logout()">
+        <i class="fas fa-sign-out-alt"></i>
+        Logout
+    </a>
+</div>
+
+    </div>
+        
+        <div class="main-content">
+            <div class="top-bar">
+                <h1>New Order</h1>
+                <div class="user-info">
+                    <span id="username"></span>
+                    <a href="#" class="logout-btn" onclick="logout()">Logout</a>
+                </div>
+            </div>
+            
+            <div class="form-card">
+                <h2>Customer Information</h2>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Search Existing Customer</label>
+                        <input type="text" id="searchCustomer" placeholder="Search by name or phone...">
+                        <div id="searchResults" style="margin-top: 5px;"></div>
+                    </div>
+                </div>
+                <hr style="margin: 15px 0;">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Name *</label>
+                        <input type="text" id="customerName" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Phone *</label>
+                        <input type="text" id="customerPhone" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" id="customerEmail">
+                    </div>
+                    <div class="form-group">
+                        <label>Address</label>
+                        <input type="text" id="customerAddress">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Customer Notes</label>
+                    <textarea id="customerNotes" rows="2"></textarea>
+                </div>
+            </div>
+            
+            <div class="form-card">
+                <h2>Order Items</h2>
+                <div class="table-container">
+                    <table class="items-table">
+                        <thead>
+                            <tr>
+                                <th>Service</th>
+                                <th>Quantity</th>
+                                <th>Unit Price</th>
+                                <th>Subtotal</th>
+                                <th>Instructions</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="itemsList"></tbody>
+                    </table>
+                </div>
+                <button type="button" class="btn-primary" onclick="addItem()" style="width: auto; margin-top: 10px;">+ Add Item</button>
+                
+                <div style="margin-top: 20px; text-align: right;">
+                    <h3>Subtotal: $<span id="subtotal">0.00</span></h3>
+                </div>
+                
+                <div class="form-row" style="margin-top: 20px;">
+                    <div class="form-group">
+                        <label>Expected Pickup Date</label>
+                        <input type="date" id="pickupDate">
+                    </div>
+                    <div class="form-group">
+                        <label>Order Notes</label>
+                        <input type="text" id="orderNotes" placeholder="General notes about this order">
+                    </div>
+                </div>
+                
+                <div style="margin-top: 20px; display: flex; gap: 10px;">
+                    <button type="button" class="btn-primary" onclick="saveOrder()">💾 Save Order & Print Receipt</button>
+                    <button type="button" class="btn-secondary" onclick="resetForm()">Reset</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+          // Add this function to every page
+        function toggleSidebar() {
+            const sidebar = document.querySelector('.sidebar');
+            sidebar.classList.toggle('open');
+        }
+        
+        // Close sidebar when clicking outside on mobile
+        document.addEventListener('click', function(event) {
+            const sidebar = document.querySelector('.sidebar');
+            const menuToggle = document.querySelector('.menu-toggle');
+            
+            if (window.innerWidth <= 768) {
+                if (!sidebar.contains(event.target) && !menuToggle.contains(event.target)) {
+                    sidebar.classList.remove('open');
+                }
+            }
+        });
+        
+        // Close sidebar when a link is clicked (mobile)
+        document.querySelectorAll('.sidebar-nav a').forEach(link => {
+            link.addEventListener('click', () => {
+                if (window.innerWidth <= 768) {
+                    document.querySelector('.sidebar').classList.remove('open');
+                }
+            });
+        });
+        let token = localStorage.getItem('token');
+        let services = [];
+        let items = [];
+        let selectedCustomerId = null;
+
+        // showToast function to display messages
+function showToast(message, type = 'info') {
+    // Create container if it doesn't exist
+    let container = document.querySelector('.toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.className = 'toast-container';
+        document.body.appendChild(container);
+    }
+    
+    // Create toast element
+    const toast = document.createElement('div');
+    toast.className = `toast ${type.toLowerCase()}`;
+    toast.textContent = message;
+    
+    container.appendChild(toast);
+    
+    // Remove after 3 seconds
+    setTimeout(() => {
+        toast.classList.add('fade-out');
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+    
+    // Remove on click
+    toast.onclick = () => {
+        toast.classList.add('fade-out');
+        setTimeout(() => toast.remove(), 300);
+    };
+}
+        
+        if (!token) {
+            window.location.href = 'login.html';
+        }
+        
+        document.getElementById('username').textContent = localStorage.getItem('username');
+document.getElementById('sidebarUsername').textContent = localStorage.getItem('username');
+        
+        async function fetchWithAuth(url, options = {}) {
+            options.headers = {
+                ...options.headers,
+                'Authorization': `Bearer ${token}`
+            };
+            const response = await fetch(url, options);
+            if (response.status === 401 || response.status === 403) {
+                localStorage.removeItem('token');
+                window.location.href = 'login.html';
+            }
+            return response;
+        }
+        
+        async function loadServices() {
+            const res = await fetchWithAuth('/api/services?active=true');
+            services = await res.json();
+        }
+        
+        function addItem() {
+            items.push({
+                service_id: services[0]?.id || '',
+                service_name: services[0]?.name || '',
+                quantity: 1,
+                unit_price: services[0]?.price || 0,
+                special_instructions: ''
+            });
+            renderItems();
+        }
+        
+        function removeItem(index) {
+            items.splice(index, 1);
+            renderItems();
+        }
+        
+        function updateItem(index, field, value) {
+            if (field === 'service_id') {
+                const service = services.find(s => s.id == value);
+                if (service) {
+                    items[index].service_id = service.id;
+                    items[index].service_name = service.name;
+                    items[index].unit_price = service.price;
+                }
+            } else if (field === 'quantity') {
+                items[index].quantity = parseInt(value) || 0;
+            } else if (field === 'special_instructions') {
+                items[index].special_instructions = value;
+            }
+            renderItems();
+        }
+        
+        function renderItems() {
+            const tbody = document.getElementById('itemsList');
+            if (items.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;">No items added. Click "Add Item" to start</td></tr>';
+                document.getElementById('subtotal').textContent = '0.00';
+                return;
+            }
+            
+            let subtotal = 0;
+            tbody.innerHTML = items.map((item, idx) => {
+                const subtotalItem = (item.quantity || 0) * (item.unit_price || 0);
+                subtotal += subtotalItem;
+                return `
+                    <tr>
+                        <td>
+                            <select onchange="updateItem(${idx}, 'service_id', this.value)">
+                                ${services.map(s => `<option value="${s.id}" ${item.service_id == s.id ? 'selected' : ''}>${s.name} ($${s.price})</option>`).join('')}
+                            </select>
+                        </td>
+                        <td><input type="number" value="${item.quantity}" min="1" style="width: 70px;" onchange="updateItem(${idx}, 'quantity', this.value)"></td>
+                        <td>$${item.unit_price}</td>
+                        <td>$${subtotalItem.toFixed(2)}</td>
+                        <td><input type="text" placeholder="No starch, stain on collar, etc." value="${item.special_instructions || ''}" style="width: 150px;" onchange="updateItem(${idx}, 'special_instructions', this.value)"></td>
+                        <td><button onclick="removeItem(${idx})" style="background: #e53e3e; color: white; border: none; padding: 5px 10px; border-radius: 3px;">✖</button></td>
+                    </tr>
+                `;
+            }).join('');
+            
+            document.getElementById('subtotal').textContent = subtotal.toFixed(2);
+        }
+        
+        async function searchCustomer() {
+            const query = document.getElementById('searchCustomer').value;
+            if (query.length < 2) {
+                document.getElementById('searchResults').innerHTML = '';
+                return;
+            }
+            
+            const res = await fetchWithAuth(`/api/customers?q=${encodeURIComponent(query)}`);
+            const customers = await res.json();
+            
+            if (customers.length === 0) {
+                document.getElementById('searchResults').innerHTML = '<small>No customers found</small>';
+            } else {
+                document.getElementById('searchResults').innerHTML = customers.map(c => `
+                    <div style="padding: 8px; background: #f7fafc; margin: 5px 0; border-radius: 5px; cursor: pointer;" onclick="selectCustomer(${c.id}, '${c.name}', '${c.phone}', '${c.email || ''}', '${c.address || ''}', '${c.notes || ''}')">
+                        <strong>${c.name}</strong> - ${c.phone}
+                    </div>
+                `).join('');
+            }
+        }
+        
+        function selectCustomer(id, name, phone, email, address, notes) {
+            selectedCustomerId = id;
+            document.getElementById('customerName').value = name;
+            document.getElementById('customerPhone').value = phone;
+            document.getElementById('customerEmail').value = email;
+            document.getElementById('customerAddress').value = address;
+            document.getElementById('customerNotes').value = notes;
+            document.getElementById('searchCustomer').value = '';
+            document.getElementById('searchResults').innerHTML = '';
+        }
+        
+        async function saveOrder() {
+            const name = document.getElementById('customerName').value;
+            const phone = document.getElementById('customerPhone').value;
+            
+            if (!name || !phone) {
+                showToast('Please enter customer name and phone');
+                return;
+            }
+            
+            if (items.length === 0) {
+                showToast('Please add at least one item');
+                return;
+            }
+            
+            let customerId = selectedCustomerId;
+            
+            if (!customerId) {
+                const customerRes = await fetchWithAuth('/api/customers', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name,
+                        phone,
+                        email: document.getElementById('customerEmail').value,
+                        address: document.getElementById('customerAddress').value,
+                        notes: document.getElementById('customerNotes').value
+                    })
+                });
+                const newCustomer = await customerRes.json();
+                customerId = newCustomer.id;
+            }
+            
+            const orderItems = items.map(item => ({
+                service_id: item.service_id,
+                quantity: item.quantity,
+                unit_price: item.unit_price,
+                special_instructions: item.special_instructions
+            }));
+            
+            const orderRes = await fetchWithAuth('/api/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    customer_id: customerId,
+                    items: orderItems,
+                    expected_pickup_date: document.getElementById('pickupDate').value,
+                    notes: document.getElementById('orderNotes').value
+                })
+            });
+            
+            const order = await orderRes.json();
+            
+            if (orderRes.ok) {
+                // Get receipt data
+                const receiptRes = await fetchWithAuth(`/api/orders/${order.id}/receipt`);
+                const receiptData = await receiptRes.json();
+                
+                // Print receipt
+                printReceipt(receiptData);
+                
+                showToast(`Order ${order.order_number} created successfully!`);
+                resetForm();
+            } else {
+                showToast('Error creating order: ' + order.error);
+            }
+        }
+        
+        function printReceipt(data) {
+            const receiptWindow = window.open('', '_blank');
+            const itemsHtml = data.items.map(item => `
+                <div class="receipt-item">
+                    <span>${item.quantity}x ${item.service_name}</span>
+                    <span>$${(item.quantity * item.unit_price).toFixed(2)}</span>
+                </div>
+                ${item.special_instructions ? `<div style="font-size: 10px; margin-left: 10px;">📝 ${item.special_instructions}</div>` : ''}
+            `).join('');
+            
+            receiptWindow.document.write(`
+                <html>
+                <head>
+                    <title>Receipt - ${data.order.order_number}</title>
+                    <style>
+                        body { font-family: monospace; margin: 0; padding: 20px; }
+                        .receipt { max-width: 300px; margin: 0 auto; }
+                        .receipt-header { text-align: center; border-bottom: 1px dashed #000; margin-bottom: 15px; padding-bottom: 10px; }
+                        .receipt-items { margin: 15px 0; }
+                        .receipt-item { display: flex; justify-content: space-between; margin-bottom: 5px; }
+                        .receipt-total { border-top: 1px dashed #000; margin-top: 10px; padding-top: 10px; font-weight: bold; }
+                        .footer { text-align: center; margin-top: 20px; font-size: 10px; border-top: 1px dashed #000; padding-top: 10px; }
+                    </style>
+                </head>
+                <body>
+                    <div class="receipt">
+                        <div class="receipt-header">
+                            <h3>🧺 Dry Clean Pro</h3>
+                            <p>${new Date().toLocaleString()}</p>
+                            <p><strong>${data.order.order_number}</strong></p>
+                        </div>
+                        <div>
+                            <p><strong>Customer:</strong> ${data.order.customer_name}</p>
+                            <p><strong>Phone:</strong> ${data.order.customer_phone}</p>
+                            ${data.order.address ? `<p><strong>Address:</strong> ${data.order.address}</p>` : ''}
+                        </div>
+                        <div class="receipt-items">
+                            ${itemsHtml}
+                        </div>
+                        <div class="receipt-total">
+                            <div class="receipt-item">
+                                <span>TOTAL</span>
+                                <span>$${data.order.total.toFixed(2)}</span>
+                            </div>
+                        </div>
+                        <div class="footer">
+                            <p>Status: ${data.order.status}</p>
+                            <p>Payment: ${data.order.payment_status}</p>
+                            ${data.order.expected_pickup_date ? `<p>Expected Pickup: ${data.order.expected_pickup_date}</p>` : ''}
+                        </div>
+                    </div>
+                    <script>window.print();setTimeout(()=>window.close(),500);<\/script>
+                </body>
+                </html>
+            `);
+            receiptWindow.document.close();
+        }
+        
+        function resetForm() {
+            selectedCustomerId = null;
+            document.getElementById('customerName').value = '';
+            document.getElementById('customerPhone').value = '';
+            document.getElementById('customerEmail').value = '';
+            document.getElementById('customerAddress').value = '';
+            document.getElementById('customerNotes').value = '';
+            document.getElementById('pickupDate').value = '';
+            document.getElementById('orderNotes').value = '';
+            document.getElementById('searchCustomer').value = '';
+            document.getElementById('searchResults').innerHTML = '';
+            items = [];
+            addItem();
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            window.location.href = 'login.html';
+        }
+        
+        // Debounced search
+        let searchTimeout;
+        document.getElementById('searchCustomer').addEventListener('input', () => {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(searchCustomer, 300);
+        });
+        
+        loadServices().then(() => {
+            addItem();
+        });
+    </script>
+</body>
+</html>

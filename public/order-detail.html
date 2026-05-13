@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order Details - Dry Cleaning System</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Font Awesome 6 (Free) -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+     <!-- Mobile Menu Toggle Button -->
+    <button class="menu-toggle" onclick="toggleSidebar()"> <i class="fas fa-bars"></i></button>
+    <div class="app-container">
+  <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>
+                <i class="fas fa-tshirt"></i>
+                Dry Clean Pro
+            </h2>
+        </div>
+        <ul class="sidebar-nav">
+            <li><a href="dashboard.html" ><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
+            <li><a href="order-detail.html" class="active"><i class="fas fa-clipboard-list"></i> Orders</a></li>
+            <li><a href="order-new.html"><i class="fas fa-plus-circle"></i> New Order</a></li>
+            <li><a href="customers.html"><i class="fas fa-users"></i> Customers</a></li>
+            <li><a href="services.html"><i class="fas fa-cogs"></i> Services</a></li>
+            <li><a href="reports.html"><i class="fas fa-chart-line"></i> Reports</a></li>
+        </ul>
+        <div class="sidebar-footer">
+    <div class="sidebar-user">
+        <i class="fas fa-user-circle"></i>
+        <span id="sidebarUsername"></span>
+    </div>
+    <a href="#" class="sidebar-logout" onclick="logout()">
+        <i class="fas fa-sign-out-alt"></i>
+        Logout
+    </a>
+</div>
+
+    </div>
+        
+        <div class="main-content">
+            <div class="top-bar">
+                <h1>Order Details</h1>
+                <div class="user-info">
+                    <span id="username"></span>
+                    <a href="#" class="logout-btn" onclick="logout()">Logout</a>
+                </div>
+            </div>
+            
+            <div id="orderContent">
+                <div style="text-align: center; padding: 50px;">Loading...</div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+    // Sidebar toggle function
+    function toggleSidebar() {
+        const sidebar = document.querySelector('.sidebar');
+        sidebar.classList.toggle('open');
+    }
+    
+    // Close sidebar when clicking outside on mobile
+    document.addEventListener('click', function(event) {
+        const sidebar = document.querySelector('.sidebar');
+        const menuToggle = document.querySelector('.menu-toggle');
+        
+        if (window.innerWidth <= 768) {
+            if (!sidebar.contains(event.target) && !menuToggle.contains(event.target)) {
+                sidebar.classList.remove('open');
+            }
+        }
+    });
+    
+    // Close sidebar when a link is clicked (mobile)
+    document.querySelectorAll('.sidebar-nav a').forEach(link => {
+        link.addEventListener('click', () => {
+            if (window.innerWidth <= 768) {
+                document.querySelector('.sidebar').classList.remove('open');
+            }
+        });
+    });
+    
+    let token = localStorage.getItem('token');
+    let orderId = new URLSearchParams(window.location.search).get('id');
+    let customerId = new URLSearchParams(window.location.search).get('customer');
+    
+    if (!token) {
+        window.location.href = 'login.html';
+    }
+    
+    document.getElementById('username').textContent = localStorage.getItem('username');
+    document.getElementById('sidebarUsername').textContent = localStorage.getItem('username');
+    
+    // Toast function
+    function showToast(message, type = 'info') {
+        let container = document.querySelector('.toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.className = 'toast-container';
+            document.body.appendChild(container);
+        }
+        
+        const toast = document.createElement('div');
+        toast.className = `toast ${type.toLowerCase()}`;
+        toast.textContent = message;
+        
+        container.appendChild(toast);
+        
+        setTimeout(() => {
+            toast.classList.add('fade-out');
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+        
+        toast.onclick = () => {
+            toast.classList.add('fade-out');
+            setTimeout(() => toast.remove(), 300);
+        };
+    }
+    
+    async function fetchWithAuth(url, options = {}) {
+        options.headers = {
+            ...options.headers,
+            'Authorization': `Bearer ${token}`
+        };
+        const response = await fetch(url, options);
+        if (response.status === 401 || response.status === 403) {
+            localStorage.removeItem('token');
+            window.location.href = 'login.html';
+        }
+        return response;
+    }
+    
+    // Main function to load either single order or customer orders
+    async function loadOrder() {
+        // If customer ID is provided (and no order ID), show customer's orders
+        if (customerId && !orderId) {
+            await loadCustomerOrders(customerId);
+            return;
+        }
+        
+        // If no order ID and no customer ID
+        if (!orderId) {
+            document.getElementById('orderContent').innerHTML = `
+                <div style="text-align: center; padding: 50px;">
+                    <i class="fas fa-exclamation-triangle" style="font-size: 48px; color: #ffc107; margin-bottom: 20px;"></i>
+                    <p style="font-size: 18px; margin-bottom: 20px;">No order ID or customer ID provided</p>
+                    <button onclick="window.location.href='orders.html'" class="btn-primary">View All Orders</button>
+                    <button onclick="window.location.href='customers.html'" class="btn-secondary">View Customers</button>
+                </div>
+            `;
+            return;
+        }
+        
+        // Load single order
+        try {
+            const res = await fetchWithAuth(`/api/orders/${orderId}`);
+            if (!res.ok) {
+                throw new Error('Order not found');
+            }
+            const order = await res.json();
+            displaySingleOrder(order);
+        } catch (error) {
+            document.getElementById('orderContent').innerHTML = `
+                <div style="text-align: center; padding: 50px;">
+                    <i class="fas fa-times-circle" style="font-size: 48px; color: #dc3545; margin-bottom: 20px;"></i>
+                    <p style="font-size: 18px;">Error loading order: ${error.message}</p>
+                    <button onclick="window.location.href='orders.html'" class="btn-primary">Back to Orders</button>
+                </div>
+            `;
+        }
+    }
+    
+    // Display single order details
+    function displaySingleOrder(order) {
+        const statusOptions = ['pending', 'processing', 'ready', 'completed'];
+        
+        const html = `
+            <div class="form-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <h2>Order #${order.order_number}</h2>
+                    <button class="btn-primary" onclick="printReceipt()">🖨️ Print Receipt</button>
+                </div>
+                <hr>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Order Date</label>
+                        <p><strong>${new Date(order.order_date).toLocaleString()}</strong></p>
+                    </div>
+                    <div class="form-group">
+                        <label>Status</label>
+                        <div>
+                            <select id="statusSelect" onchange="updateStatus()" style="padding: 8px; border-radius: 5px; border: 1px solid #ddd;">
+                                ${statusOptions.map(s => `<option value="${s}" ${order.status === s ? 'selected' : ''}>${s.toUpperCase()}</option>`).join('')}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Payment Status</label>
+                        <div>
+                            <button class="btn-${order.payment_status === 'paid' ? 'secondary' : 'primary'}" 
+                                    style="width: auto; padding: 8px 15px;" 
+                                    onclick="togglePayment()">
+                                ${order.payment_status === 'paid' ? '✓ Paid - Mark Unpaid' : '💰 Mark as Paid'}
+                            </button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Total Amount</label>
+                        <p><strong style="font-size: 20px; color: #28a745;">$${order.total.toFixed(2)}</strong></p>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>Expected Pickup</label>
+                    <p>${order.expected_pickup_date || 'Not set'}</p>
+                </div>
+                
+                <div class="form-group">
+                    <label>Order Notes</label>
+                    <p>${order.notes || 'No notes'}</p>
+                </div>
+            </div>
+            
+            <div class="form-card">
+                <h2>Customer Information</h2>
+                <div style="display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 20px;">
+                    <div style="flex: 1;">
+                        <div class="form-group">
+                            <label>Name</label>
+                            <p><strong>${order.customer_name}</strong></p>
+                        </div>
+                        <div class="form-group">
+                            <label>Phone</label>
+                            <p>${order.customer_phone}</p>
+                        </div>
+                        <div class="form-group">
+                            <label>Email</label>
+                            <p>${order.email || 'Not provided'}</p>
+                        </div>
+                        <div class="form-group">
+                            <label>Address</label>
+                            <p>${order.address || 'Not provided'}</p>
+                        </div>
+                    </div>
+                    <div>
+                        <button class="btn-secondary" onclick="exportCustomerData(${order.customer_id})" style="padding: 10px 20px;">
+                            📥 Export All Orders
+                        </button>
+                        <button class="btn-primary" onclick="window.location.href='order-detail.html?customer=${order.customer_id}'" style="padding: 10px 20px; margin-left: 10px;">
+                            👤 View All Customer Orders
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="form-card">
+                <h2>Order Items</h2>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr><th>Item</th><th>Quantity</th><th>Unit Price</th><th>Subtotal</th><th>Special Instructions</th></tr>
+                        </thead>
+                        <tbody>
+                            ${order.items.map(item => `
+                                <tr>
+                                    <td><strong>${item.service_name}</strong></td>
+                                    <td>${item.quantity}</td>
+                                    <td>$${item.unit_price.toFixed(2)}</td>
+                                    <td>$${(item.quantity * item.unit_price).toFixed(2)}</td>
+                                    <td>${item.special_instructions || '-'}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                        <tfoot>
+                            <tr style="background-color: #f8f9fa; font-weight: bold;">
+                                <td colspan="3" style="text-align: right;">Total:</td>
+                                <td colspan="2">$${order.total.toFixed(2)}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+            
+            <div class="form-card">
+                <h2>Order Timeline</h2>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr><th>Date/Time</th><th>Status</th><th>Notes</th></tr>
+                        </thead>
+                        <tbody>
+                            ${order.timeline.map(t => `
+                                <tr>
+                                    <td>${new Date(t.created_at).toLocaleString()}</td>
+                                    <td><span class="status-badge status-${t.status}">${t.status.toUpperCase()}</span></td>
+                                    <td>${t.notes || '-'}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+        
+        document.getElementById('orderContent').innerHTML = html;
+        window.orderData = order;
+    }
+    
+    // Load and display all orders for a specific customer
+    async function loadCustomerOrders(customerId) {
+        try {
+            // Get customer details
+            const customerRes = await fetchWithAuth(`/api/customers/${customerId}`);
+            if (!customerRes.ok) {
+                throw new Error('Customer not found');
+            }
+            const customer = await customerRes.json();
+            
+            // Get all orders for this customer
+            const ordersRes = await fetchWithAuth(`/api/orders?customer_id=${customerId}`);
+            const orders = await ordersRes.json();
+            
+            const html = `
+                <div class="form-card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <h2><i class="fas fa-user"></i> Customer Orders</h2>
+                        <button class="btn-secondary" onclick="window.location.href='customers.html'">
+                            ← Back to Customers
+                        </button>
+                    </div>
+                    <hr>
+                    
+                    <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label><i class="fas fa-user"></i> Customer Name</label>
+                                <p><strong>${customer.name}</strong></p>
+                            </div>
+                            <div class="form-group">
+                                <label><i class="fas fa-phone"></i> Phone</label>
+                                <p>${customer.phone}</p>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label><i class="fas fa-envelope"></i> Email</label>
+                                <p>${customer.email || 'Not provided'}</p>
+                            </div>
+                            <div class="form-group">
+                                <label><i class="fas fa-map-marker-alt"></i> Address</label>
+                                <p>${customer.address || 'Not provided'}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="form-card">
+                    <h2><i class="fas fa-shopping-bag"></i> Order History</h2>
+                    ${orders.length === 0 ? `
+                        <div style="text-align: center; padding: 40px;">
+                            <i class="fas fa-box-open" style="font-size: 48px; color: #999;"></i>
+                            <p style="margin-top: 10px;">No orders found for this customer.</p>
+                            <button onclick="window.location.href='order-new.html?customer=${customerId}'" class="btn-primary">
+                                + Create First Order
+                            </button>
+                        </div>
+                    ` : `
+                        <div style="margin-bottom: 20px;">
+                            <strong>Total Orders:</strong> ${orders.length} | 
+                            <strong>Total Spent:</strong> <span style="color: #28a745; font-size: 18px;">$${orders.reduce((sum, order) => sum + order.total, 0).toFixed(2)}</span>
+                        </div>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Order #</th>
+                                        <th>Date</th>
+                                        <th>Total</th>
+                                        <th>Status</th>
+                                        <th>Payment</th>
+                                        <th>Items</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${orders.map(order => `
+                                        <tr>
+                                            <td><strong>${order.order_number}</strong></td>
+                                            <td>${new Date(order.order_date).toLocaleDateString()}</td>
+                                            <td><strong>$${order.total.toFixed(2)}</strong></td>
+                                            <td><span class="status-badge status-${order.status}">${order.status.toUpperCase()}</span></td>
+                                            <td><span class="status-badge ${order.payment_status === 'paid' ? 'status-completed' : 'status-pending'}">${order.payment_status.toUpperCase()}</span></td>
+                                            <td>${order.item_count || 'N/A'} items</td>
+                                            <td>
+                                                <a href="order-detail.html?id=${order.id}" class="btn-primary" style="padding: 5px 10px; font-size: 12px;">
+                                                    View Details
+                                                </a>
+                                            </td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    `}
+                </div>
+            `;
+            
+            document.getElementById('orderContent').innerHTML = html;
+            
+        } catch (error) {
+            document.getElementById('orderContent').innerHTML = `
+                <div style="text-align: center; padding: 50px;">
+                    <i class="fas fa-exclamation-triangle" style="font-size: 48px; color: #dc3545; margin-bottom: 20px;"></i>
+                    <p style="font-size: 18px;">Error loading customer: ${error.message}</p>
+                    <button onclick="window.location.href='customers.html'" class="btn-primary">Back to Customers</button>
+                </div>
+            `;
+        }
+    }
+    
+    async function updateStatus() {
+        const newStatus = document.getElementById('statusSelect').value;
+        const notes = prompt('Optional notes for status change:', `Status changed to ${newStatus}`);
+        
+        const res = await fetchWithAuth(`/api/orders/${orderId}/status`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: newStatus, notes: notes || undefined })
+        });
+        
+        if (res.ok) {
+            showToast('Status updated successfully', 'success');
+            loadOrder();
+        } else {
+            showToast('Error updating status', 'error');
+        }
+    }
+    
+    async function togglePayment() {
+        const currentStatus = window.orderData.payment_status;
+        const newStatus = currentStatus === 'paid' ? 'unpaid' : 'paid';
+        
+        const res = await fetchWithAuth(`/api/orders/${orderId}/payment`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ payment_status: newStatus })
+        });
+        
+        if (res.ok) {
+            showToast(`Payment marked as ${newStatus}`, 'success');
+            loadOrder();
+        } else {
+            showToast('Error updating payment', 'error');
+        }
+    }
+    
+    async function exportCustomerData(customerId) {
+        try {
+            const res = await fetchWithAuth(`/api/customers/${customerId}/export`);
+            const data = await res.json();
+            
+            const blob = new Blob([data.csv], { type: 'text/csv;charset=utf-8;' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${data.customer_name.replace(/\s/g, '_')}_orders_${new Date().toISOString().slice(0,10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+            
+            showToast(`✅ Exported ${data.total_orders} orders for ${data.customer_name}`, 'success');
+        } catch (error) {
+            showToast('Error exporting data: ' + error.message, 'error');
+        }
+    }
+    
+    async function printReceipt() {
+        const res = await fetchWithAuth(`/api/orders/${orderId}/receipt`);
+        const data = await res.json();
+        
+        const receiptWindow = window.open('', '_blank');
+        const itemsHtml = data.items.map(item => `
+            <div class="receipt-item">
+                <span>${item.quantity}x ${item.service_name}</span>
+                <span>$${(item.quantity * item.unit_price).toFixed(2)}</span>
+            </div>
+            ${item.special_instructions ? `<div style="font-size: 10px; margin-left: 10px;">📝 ${item.special_instructions}</div>` : ''}
+        `).join('');
+        
+        receiptWindow.document.write(`
+            <html>
+            <head>
+                <title>Receipt - ${data.order.order_number}</title>
+                <style>
+                    body { font-family: monospace; margin: 0; padding: 20px; }
+                    .receipt { max-width: 300px; margin: 0 auto; }
+                    .receipt-header { text-align: center; border-bottom: 1px dashed #000; margin-bottom: 15px; padding-bottom: 10px; }
+                    .receipt-items { margin: 15px 0; }
+                    .receipt-item { display: flex; justify-content: space-between; margin-bottom: 5px; }
+                    .receipt-total { border-top: 1px dashed #000; margin-top: 10px; padding-top: 10px; font-weight: bold; }
+                    .footer { text-align: center; margin-top: 20px; font-size: 10px; border-top: 1px dashed #000; padding-top: 10px; }
+                </style>
+            </head>
+            <body>
+                <div class="receipt">
+                    <div class="receipt-header">
+                        <h3>🧺 Dry Clean Pro</h3>
+                        <p>${new Date().toLocaleString()}</p>
+                        <p><strong>${data.order.order_number}</strong></p>
+                    </div>
+                    <div>
+                        <p><strong>Customer:</strong> ${data.order.customer_name}</p>
+                        <p><strong>Phone:</strong> ${data.order.customer_phone}</p>
+                        ${data.order.address ? `<p><strong>Address:</strong> ${data.order.address}</p>` : ''}
+                    </div>
+                    <div class="receipt-items">
+                        ${itemsHtml}
+                    </div>
+                    <div class="receipt-total">
+                        <div class="receipt-item">
+                            <span>TOTAL</span>
+                            <span>$${data.order.total.toFixed(2)}</span>
+                        </div>
+                    </div>
+                    <div class="footer">
+                        <p>Status: ${data.order.status}</p>
+                        <p>Payment: ${data.order.payment_status}</p>
+                        ${data.order.expected_pickup_date ? `<p>Expected Pickup: ${data.order.expected_pickup_date}</p>` : ''}
+                    </div>
+                </div>
+                <script>window.print();setTimeout(()=>window.close(),500);<\/script>
+            </body>
+            </html>
+        `);
+        receiptWindow.document.close();
+    }
+    
+    function logout() {
+        localStorage.removeItem('token');
+        window.location.href = 'login.html';
+    }
+    
+    // Start loading
+    loadOrder();
+</script>
+</body>
+</html>

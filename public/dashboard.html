@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Dry Cleaning System</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Font Awesome 6 (Free) -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+     <!-- Mobile Menu Toggle Button -->
+    <button class="menu-toggle" onclick="toggleSidebar()"> <i class="fas fa-bars"></i></button>
+    
+    <div class="app-container">
+         <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>
+                <i class="fas fa-tshirt"></i>
+                Dry Clean Pro
+            </h2>
+        </div>
+        <ul class="sidebar-nav">
+            <li><a href="dashboard.html" class="active"><i class="fas fa-tachometer-alt"></i> Dashboard</a></li>
+            <li><a href="order-detail.html"><i class="fas fa-clipboard-list"></i> Orders</a></li>
+            <li><a href="order-new.html"><i class="fas fa-plus-circle"></i> New Order</a></li>
+            <li><a href="customers.html"><i class="fas fa-users"></i> Customers</a></li>
+            <li><a href="services.html"><i class="fas fa-cogs"></i> Services</a></li>
+            <li><a href="reports.html"><i class="fas fa-chart-line"></i> Reports</a></li>
+        </ul>
+       
+<div class="sidebar-footer">
+    <div class="sidebar-user">
+        <i class="fas fa-user-circle"></i>
+        <span id="sidebarUsername"></span>
+    </div>
+    <a href="#" class="sidebar-logout" onclick="logout()">
+        <i class="fas fa-sign-out-alt"></i>
+        Logout
+    </a>
+</div>
+
+    </div>
+        
+        <div class="main-content">
+            <div class="top-bar">
+                <h1>Dashboard</h1>
+                <div class="user-info">
+                    <span id="username"></span>
+                    <a href="#" class="logout-btn" onclick="logout()">Logout</a>
+                </div>
+            </div>
+            
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <h3>Today's Orders</h3>
+                    <div class="value" id="todayOrders">-</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Today's Revenue</h3>
+                    <div class="value" id="todayRevenue">$ -</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Ready for Pickup</h3>
+                    <div class="value" id="readyCount">-</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Unpaid Orders</h3>
+                    <div class="value" id="unpaidCount">-</div>
+                </div>
+            </div>
+            
+            <div class="form-card">
+                <h2>Recent Orders</h2>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr><th>Order #</th><th>Customer</th><th>Total</th><th>Status</th><th>Payment</th><th>Action</th></tr>
+                        </thead>
+                        <tbody id="recentOrders">
+                            <tr><td colspan="6">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <div class="form-card">
+                <h2>Ready for Pickup</h2>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr><th>Order #</th><th>Customer</th><th>Phone</th><th>Total</th><th>Action</th></tr>
+                        </thead>
+                        <tbody id="readyOrders">
+                            <tr><td colspan="5">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+          // Add this function to every page
+        function toggleSidebar() {
+            const sidebar = document.querySelector('.sidebar');
+            sidebar.classList.toggle('open');
+        }
+        
+        // Close sidebar when clicking outside on mobile
+        document.addEventListener('click', function(event) {
+            const sidebar = document.querySelector('.sidebar');
+            const menuToggle = document.querySelector('.menu-toggle');
+            
+            if (window.innerWidth <= 768) {
+                if (!sidebar.contains(event.target) && !menuToggle.contains(event.target)) {
+                    sidebar.classList.remove('open');
+                }
+            }
+        });
+        
+        // Close sidebar when a link is clicked (mobile)
+        document.querySelectorAll('.sidebar-nav a').forEach(link => {
+            link.addEventListener('click', () => {
+                if (window.innerWidth <= 768) {
+                    document.querySelector('.sidebar').classList.remove('open');
+                }
+            });
+        });
+        const API_BASE = '';
+        let token = localStorage.getItem('token');
+        
+        if (!token) {
+            window.location.href = 'login.html';
+        }
+        
+        document.getElementById('username').textContent = localStorage.getItem('username');
+document.getElementById('sidebarUsername').textContent = localStorage.getItem('username');
+        
+        async function fetchWithAuth(url, options = {}) {
+            options.headers = {
+                ...options.headers,
+                'Authorization': `Bearer ${token}`
+            };
+            const response = await fetch(url, options);
+            if (response.status === 401 || response.status === 403) {
+                localStorage.removeItem('token');
+                window.location.href = 'login.html';
+            }
+            return response;
+        }
+        
+        async function loadDashboard() {
+            const today = new Date().toISOString().slice(0, 10);
+            
+            // Load daily report
+            const reportRes = await fetchWithAuth(`/api/reports/daily?date=${today}`);
+            const report = await reportRes.json();
+            
+            document.getElementById('todayOrders').textContent = report.summary.order_count || 0;
+            document.getElementById('todayRevenue').textContent = `$${report.summary.total_revenue || 0}`;
+            document.getElementById('readyCount').textContent = report.summary.ready_count || 0;
+            
+            // Load recent orders
+            const ordersRes = await fetchWithAuth('/api/orders');
+            const orders = await ordersRes.json();
+            
+            const unpaid = orders.filter(o => o.payment_status === 'unpaid').length;
+            document.getElementById('unpaidCount').textContent = unpaid;
+            
+            const recentTable = document.getElementById('recentOrders');
+            recentTable.innerHTML = orders.slice(0, 10).map(order => `
+                <tr>
+                    <td>${order.order_number}</td>
+                    <td>${order.customer_name}</td>
+                    <td>$${order.total}</td>
+                    <td><span class="status-badge status-${order.status}">${order.status}</span></td>
+                    <td><span class="status-badge payment-${order.payment_status}">${order.payment_status}</span></td>
+                    <td><a href="order-detail.html?id=${order.id}">View</a></td>
+                </tr>
+            `).join('');
+            
+            // Load ready orders
+            const readyRes = await fetchWithAuth('/api/orders?status=ready');
+            const readyOrders = await readyRes.json();
+            
+            const readyTable = document.getElementById('readyOrders');
+            if (readyOrders.length === 0) {
+                readyTable.innerHTML = '<tr><td colspan="5">No orders ready for pickup</td></tr>';
+            } else {
+                readyTable.innerHTML = readyOrders.map(order => `
+                    <tr>
+                        <td>${order.order_number}</td>
+                        <td>${order.customer_name}</td>
+                        <td>${order.customer_phone}</td>
+                        <td>$${order.total}</td>
+                        <td><a href="order-detail.html?id=${order.id}">Mark Picked Up</a></td>
+                    </tr>
+                `).join('');
+            }
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('username');
+            window.location.href = 'login.html';
+        }
+        
+        loadDashboard();
+    </script>
+</body>
+</html>
